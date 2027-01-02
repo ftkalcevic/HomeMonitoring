@@ -164,8 +164,8 @@ export class LiveDataService {
       { StartDate: new Date('23 Feb 2020'), EndDate: new Date('27 Sep 2020'), PlanId: 4 },
       { StartDate: new Date('28 Sep 2020'), EndDate: new Date('31 Jul 2021'), PlanId: 7 },
       { StartDate: new Date('1 Aug 2021'), EndDate: new Date('31 Jul 2023'), PlanId: 8 },
-      { StartDate: new Date('1 Aug 2023'), EndDate: new Date('31 Jul 2025'), PlanId: 8 },
-      { StartDate: new Date('1 Aug 2025'), EndDate: new Date('31 Dec 3020'), PlanId: 9 },
+      { StartDate: new Date('1 Aug 2023'), EndDate: new Date('31 Jul 2025'), PlanId: 9 },
+      { StartDate: new Date('1 Aug 2025'), EndDate: new Date('31 Dec 3020'), PlanId: 10 },
     ];
   //private energyPlan: EnergyPlan;
   readonly POINTS: number = 2000;
@@ -397,6 +397,11 @@ export class LiveDataService {
   SecurityCode(data: object) {
     this.http.post(this.baseUrl + `api/Envoy/SecurityCode`, data)
       .subscribe(result => console.log("Post result="+result));
+  }
+
+  LocalSecurityCode() {
+    this.http.post(this.baseUrl + `api/Envoy/LocalSecurityCode`, "")
+      .subscribe(result => console.log("Post result=" + result));
   }
 
   private ReadSonoffDevices() {

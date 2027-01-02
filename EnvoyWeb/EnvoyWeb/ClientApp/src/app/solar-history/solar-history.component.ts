@@ -127,12 +127,14 @@ export class SolarHistoryComponent implements OnInit {
 
   // TODO either show expiry date, or  only enable button when needed.
   RenewSecurity() {
+
+    this.liveDataService.LocalSecurityCode();
+
     const baseUrl = `${window.location.protocol}//${window.location.hostname}${window.location.port ? ':' + window.location.port : ''}`;
     let redirect_url = `${baseUrl}/token-refresh`;
     let url = "https://api.enphaseenergy.com/oauth/authorize?response_type=code&client_id=e38c64e077d4be7f2a19740f47a6ba70&redirect_uri=" + redirect_url;
     window.open(url, "_blank");
   }
-
 
   requestDayData() {
     if (!this.fullUpdate) {

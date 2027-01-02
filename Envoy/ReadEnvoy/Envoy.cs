@@ -179,8 +179,8 @@ namespace ReadEnvoy
             string ClientSecret = "439ae4271662a383e47af922ed6e718c";
             string ApiKey = "e042144bfd5f3d322f44abc19192573d";
             string AuthorisationUrl = $"https://api.enphaseenergy.com/oauth/authorize?response_type=code&client_id={ClientID}";
-            //string systemId = "121828056704";
-            string systemId = "1460367";
+            //string gateway/systemId/serialno = "121828056704";
+            string siteId = "1460367";
             string enphaseUserId = "4d5459334d5441784e773d3d0a";
 
             // go to here to request the code:  https://api.enphaseenergy.com/oauth/authorize?response_type=code&client_id=e38c64e077d4be7f2a19740f47a6ba70&redirect_uri=https://api.enphaseenergy.com/oauth/redirect_uri
@@ -226,7 +226,7 @@ namespace ReadEnvoy
                             string redirect_uri = code_data.redirect_uri;
                             string code = code_data.code;
 
-                            url = $"https://api.enphaseenergy.com/oauth/token?grant_type=authorization_code&redirect_uri={redirect_uri}&code={code}";
+                            url = $"https://api.enphaseenergy.com/oauth/token?grant_type=authorization_code&redirect_uri={Uri.EscapeDataString(redirect_uri)}&code={code}";
 
                             string auth_token = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{ClientID}:{ClientSecret}"));
                             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", auth_token);

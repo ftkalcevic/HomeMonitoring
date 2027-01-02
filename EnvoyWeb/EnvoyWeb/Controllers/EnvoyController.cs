@@ -25,15 +25,20 @@ namespace EnvoyWeb.Controllers
     public class EnvoyController : ControllerBase
     {
         private static HttpClient client;
-        string connectString;
-        string userId;
-        string apiKey;
-        string hostname;
-        string token;
-        string ClientID = "e38c64e077d4be7f2a19740f47a6ba70";
-        string ClientSecret = "439ae4271662a383e47af922ed6e718c";
+        static string connectString="";
+        static string userId = "";
+        static string apiKey = "";
+        static string hostname = "";
+        static string localToken = "";
+        static string ClientID = "";
+        static string ClientSecret = "";
+        static string siteId = "";
+        static string serialNo = "";
+        static string username = "";
+        static string password = "";
         const string SecurityCodeName = "CLOUD_API_CODE";
         const string SecurityCloudName = "CLOUD_API_SECURITY";
+        const string LocalSecurityName = "API_SECURITY";
 
 
         public EnvoyController()
@@ -42,8 +47,13 @@ namespace EnvoyWeb.Controllers
             userId = Startup.Configuration["ApplicationSettings:enphaseUserId"];
             apiKey = Startup.Configuration["ApplicationSettings:enphaseApiKey"];
             hostname = Startup.Configuration["ApplicationSettings:envoyHostname"];
-            token = Startup.Configuration["ApplicationSettings:envoyToken"];
-            //token = GetToken();
+            ClientID = Startup.Configuration["ApplicationSettings:ClientID"];
+            ClientSecret = Startup.Configuration["ApplicationSettings:ClientSecret"];
+            siteId = Startup.Configuration["ApplicationSettings:siteId"];
+            serialNo = Startup.Configuration["ApplicationSettings:serialNo"];
+            username = Startup.Configuration["ApplicationSettings:username"];
+            password = Startup.Configuration["ApplicationSettings:password"];
+            localToken = GetToken();
         }
 
         private HttpClient GetClient()
@@ -73,7 +83,7 @@ namespace EnvoyWeb.Controllers
                 };
                 using (var client = new HttpClient(handler))
                 {
-                    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", localToken);
 
                     // Add a cookie
                     //cookies.Add(new Uri($"https://{hostname}"), new Cookie("sessionId", "rPcxSI1LHk78hmzu7kvA8Rzc0XKTHsHY"));
@@ -482,6 +492,124 @@ namespace EnvoyWeb.Controllers
             return true;
         }
 
+        // POST: api/Envoy/LocalSecurityCode
+        [HttpPost("[action]")]
+        public bool LocalSecurityCode()
+        {
+            string session_id = "";
+            try
+            {
+                //session_id =$(curl - X POST http://enlighten.enphaseenergy.com/login/login.json? -F "user[email]=$user" -F "user[password]=$password" | jq - r ".session_id")
+                //web_token =$(curl - X POST http://entrez.enphaseenergy.com/tokens -H "Content-Type: application/ 
+
+                var cookies = new CookieContainer();
+                var handler = new HttpClientHandler
+                {
+                    ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true,
+                    CookieContainer = cookies,
+                    UseCookies = true
+                };
+                using (var client = new HttpClient(handler))
+                {
+                    var content = new MultipartFormDataContent();
+                    content.Add(new StringContent(username), "user[email]");
+                    content.Add(new StringContent(password), "user[password]");
+
+                    string url = "https://enlighten.enphaseenergy.com/login/login.json";
+
+                    var responseMsg = client.PostAsync(url, content);
+                    var response = responseMsg.Result;
+                    if (response.IsSuccessStatusCode)
+                    {
+                        var c = response.Content;
+                        string json = c.ReadAsStringAsync().Result;
+
+                        dynamic d = JsonConvert.DeserializeObject(json);
+
+                        session_id = d.session_id;
+
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError(ex.ToString());
+                if (client != null)
+                {
+                    client.Dispose();
+                    client = null;
+                }
+            }
+
+            try
+            {
+                if (session_id.Length > 0)
+                {
+                    var cookies = new CookieContainer();
+                    var handler = new HttpClientHandler
+                    {
+                        ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true,
+                        CookieContainer = cookies,
+                        UseCookies = true
+                    };
+                    using (var client = new HttpClient(handler))
+                    {
+                        var request = new
+                        {
+                            session_id = session_id,
+                            serial_num = serialNo,
+                            username = username
+                        };
+
+
+                        string url = "https://entrez.enphaseenergy.com/tokens";
+
+                        var responseMsg = client.PostAsJsonAsync(url, request);
+                        var response = responseMsg.Result;
+                        if (response.IsSuccessStatusCode)
+                        {
+                            var c = response.Content;
+                            localToken = c.ReadAsStringAsync().Result;
+
+                            using (var con = new SqlConnection(connectString))
+                            {
+                                con.Open();
+                                using (var cmd = new SqlCommand(@"
+                                    MERGE INTO EnphaseSecurity AS target
+                                    USING (VALUES (@Name, @Data)) AS source (name, data)
+                                        ON target.name = source.name
+                                    WHEN MATCHED THEN
+                                        UPDATE SET data = source.data
+                                    WHEN NOT MATCHED THEN
+                                        INSERT (name, data)
+                                        VALUES (source.name, source.data);", con))
+                                {
+                                    cmd.Parameters.Add("@Name", SqlDbType.VarChar).SqlValue = LocalSecurityName;
+                                    cmd.Parameters.Add("@Data", SqlDbType.VarChar).SqlValue = localToken;
+
+                                    cmd.ExecuteNonQuery();
+                                }
+                                con.Close();
+                            }
+
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError(ex.ToString());
+                if (client != null)
+                {
+                    client.Dispose();
+                    client = null;
+                }
+            }
+
+            return true;
+
+        }
+
 
         // POST: api/Envoy/SecurityCode
         [HttpPost("[action]")]
@@ -586,6 +714,11 @@ namespace EnvoyWeb.Controllers
     
         private string GetToken()
         {
+            if (localToken != null && localToken.Length > 0)
+            {
+                return localToken;
+            }
+
             try
             {
                 using (var con = new SqlConnection(connectString))
@@ -596,18 +729,13 @@ namespace EnvoyWeb.Controllers
                                                     where   name=@key
                                                     ", con))
                     {
-                        cmd.Parameters.Add("@key", SqlDbType.VarChar).SqlValue = SecurityCloudName;
+                        cmd.Parameters.Add("@key", SqlDbType.VarChar).SqlValue = LocalSecurityName;
 
                         using (var rdr = cmd.ExecuteReader())
                         {
                             if (rdr.Read())
                             {
-
-                                long time = rdr.GetInt64(0);
-                                double consumed = rdr.GetDouble(1);
-                                double produced = rdr.GetDouble(2);
-
-                                
+                                localToken = rdr.GetString(0);
                             }
                             rdr.Close();
                         }
@@ -620,7 +748,11 @@ namespace EnvoyWeb.Controllers
                 // Just log and ignore the error.  We'll get data online.
                 Trace.TraceError(ex.ToString());
             }
-            return "";
+            if (localToken is null || localToken.Length == 0)
+            {
+                LocalSecurityCode();
+            }
+            return localToken;
         }
 
     }

@@ -23,9 +23,9 @@ namespace ReadStatistics
             re = new Envoy("10.0.0.216",
                             "eyJraWQiOiI3ZDEwMDA1ZC03ODk5LTRkMGQtYmNiNC0yNDRmOThlZTE1NmIiLCJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9.eyJhdWQiOiIxMjE4MjgwNTY3MDQiLCJpc3MiOiJFbnRyZXoiLCJlbnBoYXNlVXNlciI6Im93bmVyIiwiZXhwIjoxNzk4NTMwMjkyLCJpYXQiOjE3NjY5OTQyOTIsImp0aSI6ImVhMjQ2MTA1LWVlZDMtNGYyYy05NTlkLTI3MTdkNjRlY2E2NiIsInVzZXJuYW1lIjoiZnJhbmtAZnJhbmtzd29ya3Nob3AuY29tLmF1In0.9PkEZBzgNVgS0wl_vVAd1rP20BM9LIsjWo7PLlpZSCw4EGmpmakdw-SK31Vdg7nqbI5QssxDQ0qs_zHsBMR2AQ",
                             @"Persist Security Info=False;Integrated Security=SSPI; database = Electricity; server = Server");
-            re.ReadInverters();
+            //re.ReadInverters();
 
-            t = new System.Threading.Timer(T_Tick, null, 1000, Timeout.Infinite);
+            //t = new System.Threading.Timer(T_Tick, null, 1000, Timeout.Infinite);
         }
 
         private void T_Tick(object state)

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
@@ -12,6 +13,9 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
+using System.Security.Policy;
+using System.Text;
 using System.Threading.Tasks;
 
 namespace EnvoyWeb.Controllers
@@ -26,6 +30,11 @@ namespace EnvoyWeb.Controllers
         string apiKey;
         string hostname;
         string token;
+        string ClientID = "e38c64e077d4be7f2a19740f47a6ba70";
+        string ClientSecret = "439ae4271662a383e47af922ed6e718c";
+        const string SecurityCodeName = "CLOUD_API_CODE";
+        const string SecurityCloudName = "CLOUD_API_SECURITY";
+
 
         public EnvoyController()
         {
@@ -34,6 +43,7 @@ namespace EnvoyWeb.Controllers
             apiKey = Startup.Configuration["ApplicationSettings:enphaseApiKey"];
             hostname = Startup.Configuration["ApplicationSettings:envoyHostname"];
             token = Startup.Configuration["ApplicationSettings:envoyToken"];
+            //token = GetToken();
         }
 
         private HttpClient GetClient()
@@ -475,7 +485,7 @@ namespace EnvoyWeb.Controllers
 
         // POST: api/Envoy/SecurityCode
         [HttpPost("[action]")]
-        public bool SecurityCode([FromBody]dynamic code)
+        public bool SecurityCode([FromBody]dynamic data)
         {
             try
             {
@@ -492,8 +502,8 @@ namespace EnvoyWeb.Controllers
         INSERT (name, data)
         VALUES (source.name, source.data);", con))
                     {
-                        cmd.Parameters.Add("@Name", SqlDbType.VarChar).SqlValue = "CLOUD_API_CODE";
-                        cmd.Parameters.Add("@Data", SqlDbType.VarChar).SqlValue = code.ToString();
+                        cmd.Parameters.Add("@Name", SqlDbType.VarChar).SqlValue = SecurityCodeName;
+                        cmd.Parameters.Add("@Data", SqlDbType.VarChar).SqlValue = data.ToString();
 
                         cmd.ExecuteNonQuery();
                     }
@@ -507,8 +517,112 @@ namespace EnvoyWeb.Controllers
                 return false;
             }
 
+            try
+            {
+                string code = data.code;
+                string redirect_uri = data.redirect_uri;
+
+                var cookies = new CookieContainer();
+                var handler = new HttpClientHandler
+                {
+                    ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true,
+                    CookieContainer = cookies,
+                    UseCookies = true
+                };
+                using (var client = new HttpClient(handler))
+                {
+                    string auth_token = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{ClientID}:{ClientSecret}"));
+                    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", auth_token);
+
+                    // Add a cookie
+                    string url = "https://api.enphaseenergy.com/oauth/token";
+                    url += "?grant_type=authorization_code";
+                    url += $"&redirect_uri={Uri.EscapeDataString(redirect_uri)}";
+                    url += $"&code={code}";
+
+                    var responseMsg = client.PostAsync(url, new StringContent("", Encoding.UTF8, "application/x-www-form-urlencoded"));
+                    var response = responseMsg.Result;
+                    if (response.IsSuccessStatusCode)
+                    {
+                        var content = response.Content;
+                        string json = content.ReadAsStringAsync().Result;
+
+                        dynamic d = JsonConvert.DeserializeObject(json);
+
+                        using (var con = new SqlConnection(connectString))
+                        {
+                            con.Open();
+                            using (var cmd = new SqlCommand(@"
+                                    MERGE INTO EnphaseSecurity AS target
+                                    USING (VALUES (@Name, @Data)) AS source (name, data)
+                                        ON target.name = source.name
+                                    WHEN MATCHED THEN
+                                        UPDATE SET data = source.data
+                                    WHEN NOT MATCHED THEN
+                                        INSERT (name, data)
+                                        VALUES (source.name, source.data);", con))
+                            {
+                                cmd.Parameters.Add("@Name", SqlDbType.VarChar).SqlValue = SecurityCloudName;
+                                cmd.Parameters.Add("@Data", SqlDbType.VarChar).SqlValue = d.ToString();
+
+                                cmd.ExecuteNonQuery();
+                            }
+                            con.Close();
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError(ex.ToString());
+                if (client != null)
+                {
+                    client.Dispose();
+                    client = null;
+                }
+            }
             return true;
         }
+    
+        private string GetToken()
+        {
+            try
+            {
+                using (var con = new SqlConnection(connectString))
+                {
+                    con.Open();
+                    using (var cmd = new SqlCommand(@"select  data 
+                                                    from EnphaseSecurity
+                                                    where   name=@key
+                                                    ", con))
+                    {
+                        cmd.Parameters.Add("@key", SqlDbType.VarChar).SqlValue = SecurityCloudName;
+
+                        using (var rdr = cmd.ExecuteReader())
+                        {
+                            if (rdr.Read())
+                            {
+
+                                long time = rdr.GetInt64(0);
+                                double consumed = rdr.GetDouble(1);
+                                double produced = rdr.GetDouble(2);
+
+                                
+                            }
+                            rdr.Close();
+                        }
+                    }
+                    con.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Just log and ignore the error.  We'll get data online.
+                Trace.TraceError(ex.ToString());
+            }
+            return "";
+        }
+
     }
 }
 

@@ -33,12 +33,12 @@ namespace EnvoyWeb.Controllers
             userId = Startup.Configuration["ApplicationSettings:enphaseUserId"];
             apiKey = Startup.Configuration["ApplicationSettings:enphaseApiKey"];
             hostname = Startup.Configuration["ApplicationSettings:envoyHostname"];
-            token = Startup.Configuration["ApplicationSettings:envoyToken"]; 
+            token = Startup.Configuration["ApplicationSettings:envoyToken"];
         }
 
         private HttpClient GetClient()
         {
-            if ( client == null )
+            if (client == null)
             {
                 client = new HttpClient();
             }
@@ -61,28 +61,30 @@ namespace EnvoyWeb.Controllers
                     CookieContainer = cookies,
                     UseCookies = true
                 };
-                var client = new HttpClient(handler);
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-                // Add a cookie
-                //cookies.Add(new Uri($"https://{hostname}"), new Cookie("sessionId", "rPcxSI1LHk78hmzu7kvA8Rzc0XKTHsHY"));
-
-                var responseMsg = client.GetAsync(url);
-                var response = responseMsg.Result;
-                if (response.IsSuccessStatusCode)
+                using (var client = new HttpClient(handler))
                 {
-                    var content = response.Content;
-                    string json = content.ReadAsStringAsync().Result;
+                    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-                    dynamic data = JsonConvert.DeserializeObject(json);
-                    int readingTime = data.production[1].readingTime;
-                    power.timestamp = DateTimeOffset.FromUnixTimeSeconds(readingTime).LocalDateTime;
-                    power.wattsProduced = data.production[1].wNow;
-                    power.wattsConsumed = data.consumption[0].wNow;
-                    power.wattsNet = data.consumption[1].wNow;
+                    // Add a cookie
+                    //cookies.Add(new Uri($"https://{hostname}"), new Cookie("sessionId", "rPcxSI1LHk78hmzu7kvA8Rzc0XKTHsHY"));
+
+                    var responseMsg = client.GetAsync(url);
+                    var response = responseMsg.Result;
+                    if (response.IsSuccessStatusCode)
+                    {
+                        var content = response.Content;
+                        string json = content.ReadAsStringAsync().Result;
+
+                        dynamic data = JsonConvert.DeserializeObject(json);
+                        int readingTime = data.production[1].readingTime;
+                        power.timestamp = DateTimeOffset.FromUnixTimeSeconds(readingTime).LocalDateTime;
+                        power.wattsProduced = data.production[1].wNow;
+                        power.wattsConsumed = data.consumption[0].wNow;
+                        power.wattsNet = data.consumption[1].wNow;
+                    }
                 }
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
                 Trace.TraceError(ex.ToString());
                 if (client != null)
@@ -92,7 +94,7 @@ namespace EnvoyWeb.Controllers
                 }
             }
             return power;
-         }
+        }
 
         // GET: api/Envoy/CurrentPanelData
         [HttpGet("[action]")]
@@ -103,7 +105,7 @@ namespace EnvoyWeb.Controllers
             using (var con = new SqlConnection(connectString))
             {
                 con.Open();
-                using (var cmd = new SqlCommand(  @"select  i.inverterId,i.serialNumber, ir.timestamp, ir.watts, ir.percentage 
+                using (var cmd = new SqlCommand(@"select  i.inverterId,i.serialNumber, ir.timestamp, ir.watts, ir.percentage 
                                                     from	Inverters i
                                                     join	InverterReadings ir
                                                     on		i.inverterId = ir.inverterId
@@ -117,7 +119,7 @@ namespace EnvoyWeb.Controllers
                             int inverterId = rdr.GetInt32(0);
                             string serialNumber = rdr.GetString(1);
                             DateTime timestamp = rdr.GetDateTime(2);
-                            int watts= rdr.GetInt32(3);
+                            int watts = rdr.GetInt32(3);
                             int percent = rdr.GetInt32(4);
 
                             panels.Add(new IPanelData()
@@ -143,31 +145,34 @@ namespace EnvoyWeb.Controllers
         public int EnphaseSystem()
         {
             int systemId = -1;
+            systemId = 1460367;
 
-            string url = $@"https://api.enphaseenergy.com/api/v2/systems?key={apiKey}&user_id={userId}";
+            //string url = $@"https://api.enphaseenergy.com/api/v2/systems?key={apiKey}&user_id={userId}";
 
-            try
-            {
-                HttpClient c = GetClient();
-                var responseMsg = c.GetAsync(url);
-                var response = responseMsg.Result;
-                if (response.IsSuccessStatusCode)
-                {
-                    var content = response.Content;
-                    string json = content.ReadAsStringAsync().Result;
+            //try
+            //{
+            //    using (HttpClient c = GetClient())
+            //    {
+            //        var responseMsg = c.GetAsync(url);
+            //        var response = responseMsg.Result;
+            //        if (response.IsSuccessStatusCode)
+            //        {
+            //            var content = response.Content;
+            //            string json = content.ReadAsStringAsync().Result;
 
-                    dynamic data = JsonConvert.DeserializeObject(json);
-                    systemId = data.systems[0].system_id;
-                }
-            }
-            catch (Exception)
-            {
-                if (client != null)
-                {
-                    client.Dispose();
-                    client = null;
-                }
-            }
+            //            dynamic data = JsonConvert.DeserializeObject(json);
+            //            systemId = data.systems[0].system_id;
+            //        }
+            //    }
+            //}
+            //catch (Exception)
+            //{
+            //    if (client != null)
+            //    {
+            //        client.Dispose();
+            //        client = null;
+            //    }
+            //}
             return systemId;
         }
 
@@ -178,33 +183,35 @@ namespace EnvoyWeb.Controllers
             ILivePower power = new ILivePower();
             string url = $@"https://api.enphaseenergy.com/api/v2/systems/{systemId}/summary?key={apiKey}&user_id={userId}";
 
-            try
-            {
-                HttpClient c = GetClient();
-                var responseMsg = c.GetAsync(url);
-                var response = responseMsg.Result;
-                if (response.IsSuccessStatusCode)
-                {
-                    var content = response.Content;
-                    string json = content.ReadAsStringAsync().Result;
+            //try
+            //{
+            //    using (HttpClient c = GetClient())
+            //    {
+            //        var responseMsg = c.GetAsync(url);
+            //        var response = responseMsg.Result;
+            //        if (response.IsSuccessStatusCode)
+            //        {
+            //            var content = response.Content;
+            //            string json = content.ReadAsStringAsync().Result;
 
-                    dynamic data = JsonConvert.DeserializeObject(json);
-                }
-            }
-            catch (Exception)
-            {
-                if (client != null)
-                {
-                    client.Dispose();
-                    client = null;
-                }
-            }
+            //            dynamic data = JsonConvert.DeserializeObject(json);
+            //        }
+            //    }
+            //}
+            //catch (Exception)
+            //{
+            //    if (client != null)
+            //    {
+            //        client.Dispose();
+            //        client = null;
+            //    }
+            //}
             return power;
         }
 
         // GET: api/Envoy/EnphaseSummary/#
         [HttpGet("[action]/{systemId}/{date}")]
-        public IEnphaseData [] EnphaseDayData(int systemId, DateTime date)
+        public IEnphaseData[] EnphaseDayData(int systemId, DateTime date)
         {
             DateTime dtStart = new DateTime(date.Year, date.Month, date.Day);
             DateTime dtEnd = dtStart.AddDays(1);
@@ -212,7 +219,7 @@ namespace EnvoyWeb.Controllers
             long start = ((DateTimeOffset)dtStart.ToUniversalTime()).ToUnixTimeSeconds();
             long startOfDay = start;
             long end = ((DateTimeOffset)dtEnd.ToUniversalTime()).ToUnixTimeSeconds();
-            long now = ((DateTimeOffset)DateTime.Now.ToUniversalTime()).ToUnixTimeSeconds()-1;
+            long now = ((DateTimeOffset)DateTime.Now.ToUniversalTime()).ToUnixTimeSeconds() - 1;
 
             // Check the database first
             int dbRecords = 0;
@@ -241,7 +248,7 @@ namespace EnvoyWeb.Controllers
                                 double consumed = rdr.GetDouble(1);
                                 double produced = rdr.GetDouble(2);
 
-                                data[(time - start) / (15*60)] = new IEnphaseData() { whConsumed = consumed, whProduced = produced };
+                                data[(time - start) / (15 * 60)] = new IEnphaseData() { whConsumed = consumed, whProduced = produced };
 
                                 if (time > dbMaxTime)
                                     dbMaxTime = time;
@@ -258,169 +265,170 @@ namespace EnvoyWeb.Controllers
                 Trace.TraceError(ex.ToString());
             }
 
-
-            // If we don't have all the data, go get it
-            bool dontHaveAllData = (dbRecords == 0 || dbMaxTime < (end-15*60));
-            bool moreDataToGet = (now - dbMaxTime) > 15 * 60;             // data is updated every 15 minutes
-            if (dontHaveAllData && moreDataToGet)
-            {
-                if ( dbRecords > 0 )
-                    start = dbMaxTime + 15*60;      // dbMaxtime is the start of the period
-                dynamic consumptionData = null, productionData = null;
-
-                try
-                {
-                    // Read envoy production
-                    string url;
-                    if (dtEnd > DateTime.Now)
-                        url = $@"https://api.enphaseenergy.com/api/v2/systems/{systemId}/stats?key={apiKey}&user_id={userId}&start_at={start}";
-                    else
-                        url = $@"https://api.enphaseenergy.com/api/v2/systems/{systemId}/stats?key={apiKey}&user_id={userId}&start_at={start}&end_at={end}";
-
-                    HttpClient hc = GetClient();
-                    var responseMsg = hc.GetAsync(url);
-                    var response = responseMsg.Result;
-                    if (response.IsSuccessStatusCode)
-                    {
-                        var content = response.Content;
-                        string json = content.ReadAsStringAsync().Result;
-
-                        productionData = JsonConvert.DeserializeObject(json);
-                    }
-                    else
-                    {
-                        var content = response.Content;
-                        string r = content.ReadAsStringAsync().Result;
-
-                        Trace.TraceWarning("stats failed\n" + response.ToString() + "\n" + r);
-                    }
-                }
-                catch (Exception)
-                {
-                    if (client != null)
-                    {
-                        client.Dispose();
-                        client = null;
-                    }
-                }
-
-
-                try
-                {
-                    // Read envoy consumption
-                    string url;
-                    if (dtEnd > DateTime.Now)
-                        url = $@"https://api.enphaseenergy.com/api/v2/systems/{systemId}/consumption_stats?key={apiKey}&user_id={userId}&start_at={start}";
-                    else
-                        url = $@"https://api.enphaseenergy.com/api/v2/systems/{systemId}/consumption_stats?key={apiKey}&user_id={userId}&start_at={start}&end_at={end}";
-
-                    HttpClient hc = GetClient();
-                    var responseMsg = hc.GetAsync(url);
-                    var response = responseMsg.Result;
-                    if (response.IsSuccessStatusCode)
-                    {
-                        var content = response.Content;
-                        string json = content.ReadAsStringAsync().Result;
-
-                        consumptionData = JsonConvert.DeserializeObject(json);
-                    }
-                    else
-                    {
-                        var content = response.Content;
-                        string r = content.ReadAsStringAsync().Result;
-
-                        Trace.TraceWarning("consumption_stats failed\n" + response.ToString() + "\n" + r);
-                        Trace.TraceWarning($"url={url}\n");
-                    }
-                }
-                catch (Exception)
-                {
-                    if (client != null)
-                    {
-                        client.Dispose();
-                        client = null;
-                    }
-                }
-
-                // Generated data has to be saved back to the database (time,cons,prod)
-                List<DBEnphaseData> dbData = new List<DBEnphaseData>();
-                if (productionData != null && consumptionData != null)
-                {
-                    long maxProdTime = productionData.intervals.Count > 0 ? productionData.intervals[productionData.intervals.Count - 1].end_at : 0;
-                    long maxConsTime = consumptionData.intervals.Count > 0 ? consumptionData.intervals[consumptionData.intervals.Count - 1].end_at : 0; 
-                    long maxTime = maxConsTime; // because consumption time is every 15 minutes (vs prod 5 min)  Math.Max(maxProdTime, maxConsTime);
-
-                    // combine consumption and production data.
-                    // consumption data is every 15minutes, production is every 5, so we sum the producton data.
-                    // we assume if we get 1 lot of data, we get the lot (wrong - 5 min vs 15 min) and production has no 0 records
-                    int p = 0, c = 0;
-                    int t0 = (int)(start - startOfDay);
-                    for (int t = t0; t < 24 * 60 * 60; t += 15 * 60)
-                    {
-                        long period = startOfDay + t;
-                        int d = t / (15 * 60);
-                        long periodEnd = period + 15 * 60;
-
-                        double cons = 0;
-                        double prod = 0;
-
-                        while (p < productionData.intervals.Count &&
-                                productionData.intervals[p].end_at <= periodEnd)
+            /*
+                        // If we don't have all the data, go get it
+                        bool dontHaveAllData = (dbRecords == 0 || dbMaxTime < (end-15*60));
+                        bool moreDataToGet = (now - dbMaxTime) > 15 * 60;             // data is updated every 15 minutes
+                        if (dontHaveAllData && moreDataToGet)
                         {
-                            prod += (int)productionData.intervals[p].enwh;
-                            p++;
-                        }
+                            if ( dbRecords > 0 )
+                                start = dbMaxTime + 15*60;      // dbMaxtime is the start of the period
+                            dynamic consumptionData = null, productionData = null;
 
-                        while (c < consumptionData.intervals.Count &&
-                            consumptionData.intervals[c].end_at <= periodEnd)
-                        {
-                            cons += (int)consumptionData.intervals[c].enwh;
-                            c++;
-                        }
-
-                        data[d] = new IEnphaseData() { whConsumed = cons, whProduced = prod };
-                        if (period < maxTime)
-                            dbData.Add(new DBEnphaseData() { whConsumed = cons, whProduced = prod, time = period });
-
-                        if (c == consumptionData.intervals.Count && p == productionData.intervals.Count)
-                            break;
-                    }
-                }
-
-                // Write new data to db
-                if (dbData.Count > 0)
-                {
-                    try
-                    {
-                        using (var con = new SqlConnection(connectString))
-                        {
-                            con.Open();
-
-                            using (var cmd = new SqlCommand(@"INSERT INTO  EnphaseData(  time, consumed, produced )
-                                                                VALUES ( @time, @consumed, @produced )", con))
+                            try
                             {
-                                cmd.Parameters.Add("@time", SqlDbType.BigInt);
-                                cmd.Parameters.Add("@consumed", SqlDbType.Float);
-                                cmd.Parameters.Add("@produced", SqlDbType.Float);
+                                // Read envoy production
+                                string url;
+                                if (dtEnd > DateTime.Now)
+                                    url = $@"https://api.enphaseenergy.com/api/v2/systems/{systemId}/stats?key={apiKey}&user_id={userId}&start_at={start}";
+                                else
+                                    url = $@"https://api.enphaseenergy.com/api/v2/systems/{systemId}/stats?key={apiKey}&user_id={userId}&start_at={start}&end_at={end}";
 
-                                foreach (DBEnphaseData d in dbData)
+                                HttpClient hc = GetClient();
+                                var responseMsg = hc.GetAsync(url);
+                                var response = responseMsg.Result;
+                                if (response.IsSuccessStatusCode)
                                 {
-                                    cmd.Parameters["@time"].SqlValue = d.time;
-                                    cmd.Parameters["@consumed"].SqlValue = d.whConsumed;
-                                    cmd.Parameters["@produced"].SqlValue = d.whProduced;
-                                    cmd.ExecuteNonQuery();
+                                    var content = response.Content;
+                                    string json = content.ReadAsStringAsync().Result;
+
+                                    productionData = JsonConvert.DeserializeObject(json);
+                                }
+                                else
+                                {
+                                    var content = response.Content;
+                                    string r = content.ReadAsStringAsync().Result;
+
+                                    Trace.TraceWarning("stats failed\n" + response.ToString() + "\n" + r);
                                 }
                             }
-                            con.Close();
+                            catch (Exception)
+                            {
+                                if (client != null)
+                                {
+                                    client.Dispose();
+                                    client = null;
+                                }
+                            }
+
+
+                            try
+                            {
+                                // Read envoy consumption
+                                string url;
+                                if (dtEnd > DateTime.Now)
+                                    url = $@"https://api.enphaseenergy.com/api/v2/systems/{systemId}/consumption_stats?key={apiKey}&user_id={userId}&start_at={start}";
+                                else
+                                    url = $@"https://api.enphaseenergy.com/api/v2/systems/{systemId}/consumption_stats?key={apiKey}&user_id={userId}&start_at={start}&end_at={end}";
+
+                                HttpClient hc = GetClient();
+                                var responseMsg = hc.GetAsync(url);
+                                var response = responseMsg.Result;
+                                if (response.IsSuccessStatusCode)
+                                {
+                                    var content = response.Content;
+                                    string json = content.ReadAsStringAsync().Result;
+
+                                    consumptionData = JsonConvert.DeserializeObject(json);
+                                }
+                                else
+                                {
+                                    var content = response.Content;
+                                    string r = content.ReadAsStringAsync().Result;
+
+                                    Trace.TraceWarning("consumption_stats failed\n" + response.ToString() + "\n" + r);
+                                    Trace.TraceWarning($"url={url}\n");
+                                }
+                            }
+                            catch (Exception)
+                            {
+                                if (client != null)
+                                {
+                                    client.Dispose();
+                                    client = null;
+                                }
+                            }
+
+                            // Generated data has to be saved back to the database (time,cons,prod)
+                            List<DBEnphaseData> dbData = new List<DBEnphaseData>();
+                            if (productionData != null && consumptionData != null)
+                            {
+                                long maxProdTime = productionData.intervals.Count > 0 ? productionData.intervals[productionData.intervals.Count - 1].end_at : 0;
+                                long maxConsTime = consumptionData.intervals.Count > 0 ? consumptionData.intervals[consumptionData.intervals.Count - 1].end_at : 0; 
+                                long maxTime = maxConsTime; // because consumption time is every 15 minutes (vs prod 5 min)  Math.Max(maxProdTime, maxConsTime);
+
+                                // combine consumption and production data.
+                                // consumption data is every 15minutes, production is every 5, so we sum the producton data.
+                                // we assume if we get 1 lot of data, we get the lot (wrong - 5 min vs 15 min) and production has no 0 records
+                                int p = 0, c = 0;
+                                int t0 = (int)(start - startOfDay);
+                                for (int t = t0; t < 24 * 60 * 60; t += 15 * 60)
+                                {
+                                    long period = startOfDay + t;
+                                    int d = t / (15 * 60);
+                                    long periodEnd = period + 15 * 60;
+
+                                    double cons = 0;
+                                    double prod = 0;
+
+                                    while (p < productionData.intervals.Count &&
+                                            productionData.intervals[p].end_at <= periodEnd)
+                                    {
+                                        prod += (int)productionData.intervals[p].enwh;
+                                        p++;
+                                    }
+
+                                    while (c < consumptionData.intervals.Count &&
+                                        consumptionData.intervals[c].end_at <= periodEnd)
+                                    {
+                                        cons += (int)consumptionData.intervals[c].enwh;
+                                        c++;
+                                    }
+
+                                    data[d] = new IEnphaseData() { whConsumed = cons, whProduced = prod };
+                                    if (period < maxTime)
+                                        dbData.Add(new DBEnphaseData() { whConsumed = cons, whProduced = prod, time = period });
+
+                                    if (c == consumptionData.intervals.Count && p == productionData.intervals.Count)
+                                        break;
+                                }
+                            }
+
+                            // Write new data to db
+                            if (dbData.Count > 0)
+                            {
+                                try
+                                {
+                                    using (var con = new SqlConnection(connectString))
+                                    {
+                                        con.Open();
+
+                                        using (var cmd = new SqlCommand(@"INSERT INTO  EnphaseData(  time, consumed, produced )
+                                                                            VALUES ( @time, @consumed, @produced )", con))
+                                        {
+                                            cmd.Parameters.Add("@time", SqlDbType.BigInt);
+                                            cmd.Parameters.Add("@consumed", SqlDbType.Float);
+                                            cmd.Parameters.Add("@produced", SqlDbType.Float);
+
+                                            foreach (DBEnphaseData d in dbData)
+                                            {
+                                                cmd.Parameters["@time"].SqlValue = d.time;
+                                                cmd.Parameters["@consumed"].SqlValue = d.whConsumed;
+                                                cmd.Parameters["@produced"].SqlValue = d.whProduced;
+                                                cmd.ExecuteNonQuery();
+                                            }
+                                        }
+                                        con.Close();
+                                    }
+                                }
+                                catch (Exception ex)
+                                {
+                                    // Just log and ignore the error.  We'll get again next time.
+                                    Trace.TraceError(ex.ToString());
+                                }
+                            }
                         }
-                    }
-                    catch (Exception ex)
-                    {
-                        // Just log and ignore the error.  We'll get again next time.
-                        Trace.TraceError(ex.ToString());
-                    }
-                }
-            }
+            */
 
             return data;
         }
@@ -429,6 +437,7 @@ namespace EnvoyWeb.Controllers
         [HttpGet("[action]/{date}")]
         public bool EnphaseDayDataDelete(DateTime date)
         {
+            /*
             DateTime dtStart = new DateTime(date.Year, date.Month, date.Day);
             DateTime dtEnd = dtStart.AddDays(1);
 
@@ -459,64 +468,104 @@ namespace EnvoyWeb.Controllers
                 Trace.TraceError(ex.ToString());
                 return false;
             }
+            */
+            return true;
+        }
+
+
+        // POST: api/Envoy/SecurityCode
+        [HttpPost("[action]")]
+        public bool SecurityCode([FromBody]dynamic code)
+        {
+            try
+            {
+                using (var con = new SqlConnection(connectString))
+                {
+                    con.Open();
+                    using (var cmd = new SqlCommand(@"
+    MERGE INTO EnphaseSecurity AS target
+    USING (VALUES (@Name, @Data)) AS source (name, data)
+        ON target.name = source.name
+    WHEN MATCHED THEN
+        UPDATE SET data = source.data
+    WHEN NOT MATCHED THEN
+        INSERT (name, data)
+        VALUES (source.name, source.data);", con))
+                    {
+                        cmd.Parameters.Add("@Name", SqlDbType.VarChar).SqlValue = "CLOUD_API_CODE";
+                        cmd.Parameters.Add("@Data", SqlDbType.VarChar).SqlValue = code.ToString();
+
+                        cmd.ExecuteNonQuery();
+                    }
+                    con.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Just log and ignore the error.
+                Trace.TraceError(ex.ToString());
+                return false;
+            }
+
             return true;
         }
     }
-
-    public class ILivePower
-    {
-        public DateTime timestamp;
-        public double wattsProduced;
-        public double wattsConsumed;
-        public double wattsNet;
-        public ILivePower()
-        {
-            timestamp = DateTime.MinValue;
-            wattsProduced = 0;
-            wattsConsumed = 0;
-            wattsNet = 0;
-        }
-    };
-
-    public class DBEnphaseData
-    {
-        public long time;
-        public double whProduced;
-        public double whConsumed;
-        public DBEnphaseData()
-        {
-            time = 0;
-            whProduced = 0;
-            whConsumed = 0;
-        }
-    };
-
-
-    public class IEnphaseData
-    {
-        public double whProduced;
-        public double whConsumed;
-        public IEnphaseData()
-        {
-            whProduced = 0;
-            whConsumed = 0;
-        }
-    };
-
-    public class IPanelData
-    {
-        public DateTime timestamp;
-        public int watts;
-        public int percentage;
-        public string serialNumber;
-        public int inverterId;
-        public IPanelData()
-        {
-            timestamp = DateTime.MinValue;
-            watts = 0;
-            percentage = 0;
-            serialNumber = "";
-            inverterId = 0;
-        }
-    };
 }
+
+public class ILivePower
+{
+    public DateTime timestamp;
+    public double wattsProduced;
+    public double wattsConsumed;
+    public double wattsNet;
+    public ILivePower()
+    {
+        timestamp = DateTime.MinValue;
+        wattsProduced = 0;
+        wattsConsumed = 0;
+        wattsNet = 0;
+    }
+};
+
+public class DBEnphaseData
+{
+    public long time;
+    public double whProduced;
+    public double whConsumed;
+    public DBEnphaseData()
+    {
+        time = 0;
+        whProduced = 0;
+        whConsumed = 0;
+    }
+};
+
+
+public class IEnphaseData
+{
+    public double whProduced;
+    public double whConsumed;
+    public IEnphaseData()
+    {
+        whProduced = 0;
+        whConsumed = 0;
+    }
+};
+
+public class IPanelData
+{
+    public DateTime timestamp;
+    public int watts;
+    public int percentage;
+    public string serialNumber;
+    public int inverterId;
+    public IPanelData()
+    {
+        timestamp = DateTime.MinValue;
+        watts = 0;
+        percentage = 0;
+        serialNumber = "";
+        inverterId = 0;
+    }
+};
+

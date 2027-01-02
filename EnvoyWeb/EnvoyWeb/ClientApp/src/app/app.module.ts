@@ -10,6 +10,7 @@ import { NavMenuComponent } from './nav-menu/nav-menu.component';
 import { LiveDataComponent } from './live-data/live-data.component';
 import { LiveSolarStatsComponent } from './live-solar-stats/live-solar-stats.component';
 import { HistoricDataComponent } from './historic-data/historic-data.component';
+import { SecurityTokenComponent } from './security-token/security-token.component';
 import { TitleComponent } from './title/title.component';
 import '../data/live-power.ts';
 import { PanelDataComponent } from './panel-data/panel-data.component';
@@ -78,6 +79,7 @@ import {
     LiveDataComponent,
     LiveSolarStatsComponent,
     HistoricDataComponent,
+    SecurityTokenComponent,
     PanelDataComponent,
     LivePowerComponent,
     LivePower2Component,
@@ -122,9 +124,10 @@ import {
     HttpClientModule,
     FormsModule,
     RouterModule.forRoot([
-      { path: '', redirectTo: '/live-data', pathMatch: 'full' },
+      { path: '', redirectTo: '/solar-history', pathMatch: 'full' },
       { path: 'live-data', component: LiveDataComponent, pathMatch: 'full' },
-      { path: 'historic-data', component: HistoricDataComponent},
+      { path: 'historic-data', component: HistoricDataComponent },
+      { path: 'token-refresh', component: SecurityTokenComponent },
       { path: 'panel-data', component: PanelDataComponent},
       { path: 'live-power', component: LivePowerComponent },
       { path: 'live-power2', component: LivePower2Component },

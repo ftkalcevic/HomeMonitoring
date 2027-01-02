@@ -79,7 +79,29 @@ namespace ReadEnvoy
             return id;
         }
 
-        public void AddUsageData(long time, int consumed, int produced, int period)
+        public string GetSecurityData(string name)
+        {
+            string data = null;
+            using (var con = new SqlConnection(connectString))
+            {
+                con.Open();
+                using (var cmd = new SqlCommand(@"Select data from EnphaseSecurity where name = @name", con))
+                {
+                    cmd.Parameters.Add("@name", SqlDbType.VarChar).Value = name;
+                    using (var rdr = cmd.ExecuteReader())
+                    {
+                        if (rdr.Read())
+                        {
+                            data = rdr.GetString(0);
+                        }
+                        rdr.Close();
+                    }
+                }
+                con.Close();
+            }
+            return data;
+        }
+        public void AddUsageData(long time, int consumed, int produced, int period, bool fromCloud)
         {
             try
             {
@@ -94,7 +116,8 @@ namespace ReadEnvoy
                     double last_produced = 0;
                     double last_consumed_daily_sum = 0;
                     double last_produced_daily_sum = 0;
-                    using (var cmd = new SqlCommand(@"Select top 1 time, consumed, produced, produced_daily_sum, consumed_daily_sum from EnphaseData order by time desc", con))
+                    bool last_fromCloud = false;
+                    using (var cmd = new SqlCommand(@"Select top 1 time, consumed, produced, produced_daily_sum, consumed_daily_sum, fromCloud from EnphaseData order by time desc", con))
                     {
                         using (var rdr = cmd.ExecuteReader())
                         {
@@ -105,6 +128,7 @@ namespace ReadEnvoy
                                 last_produced = rdr.GetDouble(2);
                                 last_produced_daily_sum = rdr.GetDouble(3);
                                 last_consumed_daily_sum = rdr.GetDouble(4);
+                                last_fromCloud = rdr.GetBoolean(5);
                                 hasTodaysReading = true;    // maybe
                             }
                             rdr.Close();
@@ -143,6 +167,7 @@ namespace ReadEnvoy
                     table.Columns.Add("consumed_daily_sum", typeof(double));
                     table.Columns.Add("produced_daily_sum", typeof(double));
                     table.Columns.Add("gaps", typeof(int));
+                    table.Columns.Add("fromCloud", typeof(bool));
 
 
                     if (gapFill)
@@ -168,6 +193,7 @@ namespace ReadEnvoy
                             row["consumed_daily_sum"] = last_consumed_daily_sum + consumed_diff * (i+1) / numGaps;
                             row["produced_daily_sum"] = last_produced_daily_sum + produced_diff * (i+1) / numGaps;
                             row["gaps"] = numGaps;
+                            row["fromCloud"] = fromCloud;
                             table.Rows.Add(row);
                         }
                     }
@@ -189,6 +215,7 @@ namespace ReadEnvoy
                         row["consumed_daily_sum"] = consumed;
                         row["produced_daily_sum"] = produced;
                         row["gaps"] = 0;
+                        row["fromCloud"] = fromCloud;
                         table.Rows.Add(row);
                     }
 
@@ -203,6 +230,7 @@ namespace ReadEnvoy
                         bulk.ColumnMappings.Add("consumed_daily_sum", "consumed_daily_sum");
                         bulk.ColumnMappings.Add("produced_daily_sum", "produced_daily_sum");
                         bulk.ColumnMappings.Add("gaps", "gaps");
+                        bulk.ColumnMappings.Add("fromCloud", "fromCloud");
 
                         bulk.WriteToServer(table);
                     }
@@ -256,6 +284,104 @@ WHEN NOT MATCHED THEN
                     con.Close();
                 }
             }
+        }
+
+        internal void PutSecurityData(string securityCloudName, dynamic data)
+        {
+            try
+            {
+                using (var con = new SqlConnection(connectString))
+                {
+                    con.Open();
+                    using (var cmd = new SqlCommand(@"
+    MERGE INTO EnphaseSecurity AS target
+    USING (VALUES (@Name, @Data)) AS source (name, data)
+        ON target.name = source.name
+    WHEN MATCHED THEN
+        UPDATE SET data = source.data
+    WHEN NOT MATCHED THEN
+        INSERT (name, data)
+        VALUES (source.name, source.data);", con))
+                    {
+                        cmd.Parameters.Add("@Name", SqlDbType.VarChar).SqlValue = securityCloudName;
+                        cmd.Parameters.Add("@Data", SqlDbType.VarChar).SqlValue = data.ToString();
+
+                        cmd.ExecuteNonQuery();
+                    }
+                    con.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Just log and ignore the error.
+                Trace.TraceError(ex.ToString());
+            }
+        }
+
+        internal void DelSecurityData(string securityCodeName)
+        {
+            try
+            {
+                using (var con = new SqlConnection(connectString))
+                {
+                    con.Open();
+                    using (var cmd = new SqlCommand(@"delete from EnphaseSecurity where name = @Name", con))
+                    {
+                        cmd.Parameters.Add("@Name", SqlDbType.VarChar).SqlValue = securityCodeName;
+                        cmd.ExecuteNonQuery();
+                    }
+                    con.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Just log and ignore the error.
+                Trace.TraceError(ex.ToString());
+            }
+        }
+
+        internal void UpdateUsageData(long t, int consumed, int produced, int consumed_sum, int produced_sum, int gaps, bool fromCloud)
+        {
+            try
+            {
+                using (var con = new SqlConnection(connectString))
+                {
+                    con.Open();
+                    using (var cmd = new SqlCommand(@"
+    MERGE INTO EnphaseData AS target
+    USING (VALUES ( @time,@consumed,@produced,@consumed_daily_sum,@produced_daily_sum,@gaps,@fromCloud)) AS source 
+                  ( time,consumed,produced,consumed_daily_sum,produced_daily_sum,gaps,fromCloud)
+        ON target.time = source.time
+    WHEN MATCHED THEN
+        UPDATE SET consumed=source.consumed,
+                   produced=source.produced,
+                   consumed_daily_sum=source.consumed_daily_sum,
+                   produced_daily_sum=source.produced_daily_sum,
+                   gaps=source.gaps,
+                   fromCloud=source.fromCloud
+    WHEN NOT MATCHED THEN
+        INSERT (time,consumed,produced,consumed_daily_sum,produced_daily_sum,gaps,fromCloud)
+        VALUES (source.time,source.consumed,source.produced,source.consumed_daily_sum,source.produced_daily_sum,source.gaps,source.fromCloud);", con))
+                    {
+                        cmd.Parameters.Add("@time", SqlDbType.BigInt).SqlValue = t;
+                        cmd.Parameters.Add("@consumed", SqlDbType.Float).SqlValue = consumed;
+                        cmd.Parameters.Add("@produced", SqlDbType.Float).SqlValue = produced;
+                        cmd.Parameters.Add("@consumed_daily_sum", SqlDbType.Float).SqlValue = consumed_sum;
+                        cmd.Parameters.Add("@produced_daily_sum", SqlDbType.Float).SqlValue = produced_sum;
+                        cmd.Parameters.Add("@gaps", SqlDbType.Int).SqlValue = gaps;
+                        cmd.Parameters.Add("@fromCloud", SqlDbType.Bit).SqlValue = fromCloud;
+
+                        cmd.ExecuteNonQuery();
+                    }
+                    con.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                // Just log and ignore the error.
+                Trace.TraceError(ex.ToString());
+            }
+
         }
     }
 }
